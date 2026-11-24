@@ -71,3 +71,23 @@ class TestBatchGeneration(TransactionCase):
         form.name = "OCTUBRE"
         form.date_start = "2026-10-01"
         self.assertEqual(str(form.date_end), "2026-10-31")
+
+    def test_recibo_agregado_al_lote_toma_su_mes(self):
+        """Agregar un recibo a mano a un lote pasado: toma las fechas del lote,
+        no el mes en curso."""
+        run = self._run()
+        slip = self.env["hr.payslip"].with_context(
+            default_payslip_run_id=run.id).create({
+                "name": "x", "employee_id": self.emp.id,
+                "contract_id": self.contract.id, "struct_id": self.structure.id})
+        self.assertEqual(str(slip.date_from), "2026-10-01")
+        self.assertEqual(str(slip.date_to), "2026-10-31")
+
+    def test_recibo_fuera_del_mes_del_lote_no_se_permite(self):
+        run = self._run()
+        with self.assertRaises(ValidationError):
+            self.env["hr.payslip"].create({
+                "name": "x", "employee_id": self.emp.id,
+                "contract_id": self.contract.id, "struct_id": self.structure.id,
+                "payslip_run_id": run.id,
+                "date_from": "2026-11-01", "date_to": "2026-11-30"})

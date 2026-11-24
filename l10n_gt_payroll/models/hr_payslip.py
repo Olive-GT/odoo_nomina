@@ -72,6 +72,49 @@ class HrPayslip(models.Model):
         if self.date_to != last:
             self.date_to = last
 
+    # ------------------------------------------------------------------
+    # Recibo dentro de un lote = mes del lote
+    # ------------------------------------------------------------------
+    # Odoo propone el mes EN CURSO al crear un recibo: si se agrega a mano al
+    # lote de octubre durante noviembre, quedaba fechado en noviembre dentro del
+    # lote de octubre (pasó en MRO con dos recibos).
+    @api.model
+    def default_get(self, fields_list):
+        res = super().default_get(fields_list)
+        run_id = res.get("payslip_run_id") or self.env.context.get("default_payslip_run_id")
+        if run_id:
+            run = self.env["hr.payslip.run"].browse(run_id).exists()
+            if run and run.date_start and run.date_end:
+                if "date_from" in fields_list:
+                    res["date_from"] = run.date_start
+                if "date_to" in fields_list:
+                    res["date_to"] = run.date_end
+        return res
+
+    @api.onchange("payslip_run_id")
+    def _l10n_gt_onchange_run_dates(self):
+        run = self.payslip_run_id
+        if run and run.date_start and run.date_end:
+            self.date_from = run.date_start
+            self.date_to = run.date_end
+
+    @api.constrains("payslip_run_id", "date_from", "date_to")
+    def _check_l10n_gt_dates_in_run(self):
+        for slip in self:
+            run = slip.payslip_run_id
+            if not (run and run.date_start and run.date_end
+                    and slip.date_from and slip.date_to):
+                continue
+            if slip.date_from < run.date_start or slip.date_to > run.date_end:
+                raise ValidationError(
+                    "El recibo de %s va del %s al %s, fuera del período del lote "
+                    "«%s» (%s al %s). Corrige las fechas del recibo al mes del lote." % (
+                        slip.employee_id.name or "",
+                        slip.date_from.strftime("%d/%m/%Y"),
+                        slip.date_to.strftime("%d/%m/%Y"), run.name,
+                        run.date_start.strftime("%d/%m/%Y"),
+                        run.date_end.strftime("%d/%m/%Y")))
+
     @api.onchange("employee_id", "contract_id")
     def _l10n_gt_default_struct(self):
         """Hereda la estructura de cálculo del contrato (auto-rellena la Estructura
