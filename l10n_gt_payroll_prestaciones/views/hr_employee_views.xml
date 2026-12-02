@@ -7,7 +7,11 @@
         <field name="inherit_id" ref="l10n_gt_hr.view_employee_form_l10n_gt"/>
         <field name="arch" type="xml">
             <page name="l10n_gt" position="after">
-                <page string="Prestaciones GT" name="l10n_gt_vacations">
+                <!-- Solo nómina: el pasivo laboral se calcula con líneas de recibos, que un
+                     usuario de Empleados/Asistencia no puede leer (Access Error al
+                     abrir o crear un empleado). -->
+                <page string="Prestaciones GT" name="l10n_gt_vacations"
+                      groups="hr_payroll.group_hr_payroll_user">
                     <group>
                         <group string="Pasivo laboral (por pagar)">
                             <field name="l10n_gt_currency_id" invisible="1"/>
