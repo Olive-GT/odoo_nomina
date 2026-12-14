@@ -8,20 +8,30 @@
         <field name="model">hr.payslip</field>
         <field name="inherit_id" ref="hr_payroll.view_hr_payslip_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='line_ids']" position="before">
+            <xpath expr="//notebook" position="before">
                 <div class="alert alert-info mb-2" role="status"
                      invisible="not l10n_gt_overtime_detected and not l10n_gt_overtime_captured">
                     <div>
                         <b>Horas extra según asistencia (recomendación):</b>
                         <field name="l10n_gt_overtime_detected" class="oe_inline mx-1" readonly="1"/> h
                         en <field name="l10n_gt_overtime_detected_days" class="oe_inline mx-1" readonly="1"/> día(s),
-                        contra el horario
-                        <field name="l10n_gt_overtime_calendar_id" class="oe_inline mx-1"
-                               readonly="1" options="{'no_open': True}"/>.
+                        <field name="l10n_gt_overtime_source" invisible="1"/>
+                        <span invisible="l10n_gt_overtime_source == 'attendance'">
+                            contra el horario
+                            <field name="l10n_gt_overtime_calendar_id" class="oe_inline mx-1"
+                                   readonly="1" options="{'no_open': True}"/>.
+                        </span>
+                        <span invisible="l10n_gt_overtime_source != 'attendance'">
+                            tomadas de las horas extra validadas en Asistencias.
+                        </span>
                         Capturadas en este recibo:
                         <field name="l10n_gt_overtime_captured" class="oe_inline mx-1" readonly="1"/> h.
                         <button name="action_l10n_gt_view_attendances" type="object"
                                 string="Ver asistencias" class="btn-link p-0 ms-2"/>
+                        <button name="action_l10n_gt_apply_overtime" type="object"
+                                string="Usar estas horas en el recibo"
+                                class="btn btn-sm btn-primary ms-2"
+                                invisible="state not in ('draft', 'verify') or l10n_gt_overtime_detected == l10n_gt_overtime_captured"/>
                     </div>
                     <div invisible="not l10n_gt_overtime_compensates" class="small">
                         <field name="l10n_gt_overtime_compensates" invisible="1"/>
@@ -33,12 +43,17 @@
                         Incluye todas las horas de
                         <field name="l10n_gt_holiday_worked" class="oe_inline mx-1" readonly="1"/> asueto(s)
                         (<field name="l10n_gt_holiday_worked_dates" class="oe_inline" readonly="1"/>) y
-                        <field name="l10n_gt_rest_worked" class="oe_inline mx-1" readonly="1"/> descanso(s)
-                        semanal(es) trabajado(s): por ley ese tiempo se paga como extraordinario.
+                        <field name="l10n_gt_rest_worked" class="oe_inline mx-1" readonly="1"/> día(s)
+                        de descanso trabajado(s): por ley ese tiempo se paga como extraordinario.
+                    </div>
+                    <div class="small text-muted" invisible="l10n_gt_overtime_source != 'attendance'">
+                        Si un día no cuadra, se corrige en la asistencia de ese día
+                        (<i>Horas extra validadas</i>) y esta recomendación se actualiza.
                     </div>
                     <div class="small text-muted">
-                        No se suman solas: verifica y captura lo que corresponda
-                        (<i>Agregar una línea → Horas extra</i>, horas en Cantidad).
+                        No se suman solas: verifica y usa el botón, o captura a mano lo
+                        que corresponda (<i>Agregar una línea → Horas extra</i>, horas en
+                        Cantidad). Las nocturnas siempre se capturan a mano.
                     </div>
                     <details invisible="not l10n_gt_overtime_detail" class="mt-1">
                         <summary>Detalle por día</summary>
@@ -65,6 +80,16 @@
         </field>
     </record>
 
+    <!-- Lo mismo que el botón del recibo, para todo el lote de una vez. -->
+    <record id="action_payslip_apply_overtime" model="ir.actions.server">
+        <field name="name">Usar horas extra de asistencia</field>
+        <field name="model_id" ref="hr_payroll.model_hr_payslip"/>
+        <field name="binding_model_id" ref="hr_payroll.model_hr_payslip"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">records.action_l10n_gt_apply_overtime()</field>
+    </record>
+
     <!-- Marca en el contrato para quien repone horas (p. ej. estudia los sábados). -->
     <record id="view_contract_form_gt_overtime" model="ir.ui.view">
         <field name="name">hr.contract.form.gt.overtime</field>
@@ -86,8 +111,16 @@
             <xpath expr="//notebook" position="inside">
                 <page string="Horas extra (asistencia)" name="l10n_gt_overtime">
                     <group>
-                        <field name="l10n_gt_rest_day_rule" widget="radio"/>
+                        <field name="l10n_gt_overtime_source" widget="radio"/>
+                        <field name="l10n_gt_rest_day_rule" widget="radio"
+                               invisible="l10n_gt_overtime_source == 'attendance'"/>
                     </group>
+                    <div class="alert alert-info small"
+                         invisible="l10n_gt_overtime_source != 'attendance'">
+                        Con este origen la nómina no vuelve a calcular: usa las horas extra
+                        validadas de cada asistencia. Los días de descanso se marcan en el
+                        control de asistencia y las correcciones se hacen en la asistencia.
+                    </div>
                     <div class="text-muted small">
                         Recomendación de horas extra en el recibo: en días normales, lo que
                         pase de la jornada del contrato; en asuetos (días festivos
